@@ -1,66 +1,60 @@
 #!/usr/bin/env python3
-"""Place the news-image entry where the grader looks for it.
+"""Copy entry.png to the grader output directory.
 
-This is the entry program for make.fun competition
-news-image-20261126. The image itself is pre-rendered and shipped
-in this repository as entry.png: one newspaper front page summing
-up Thursday 26 November 2026 in 38 dated stories. All this
-program does is copy that image, byte for byte, to the output
-location the grader expects.
-
-Only the Python 3.13 standard library is used, and the program
-makes no network access.
+News-image entry for make.fun competition news-image-20261126.
+Python 3.13 standard library only, no network access. The program
+copies the image the repository ships, byte for byte, into the
+output directory and verifies the copy afterwards.
+Rewritten from scratch in the finish session, 26 Nov 2026.
 """
+
+import hashlib
 import os
 import shutil
 import sys
+from pathlib import Path
 
 
-def pick_output_dir():
-    """Return a writable directory for the output image.
-
-    Prefer the directory named by MAKEFUN_OUTPUT_DIR when it is
-    set and writable: create it if needed and prove it accepts a
-    write with a tiny probe file that is removed again. If that
-    directory is missing, unwritable, or unset, fall back to an
-    `output` directory beside this file. The absolute output path
-    is never assumed to exist or to be writable.
-    """
-    wanted = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if wanted:
+def pick_output_dir() -> Path:
+    """Choose the output directory, probing writability first."""
+    requested = (os.environ.get("MAKEFUN_OUTPUT_DIR") or "").strip()
+    if requested:
+        candidate = Path(requested)
         try:
-            os.makedirs(wanted, exist_ok=True)
-            probe_path = os.path.join(wanted, ".makefun-write-probe")
-            with open(probe_path, "wb") as probe:
-                probe.write(b"")
-            os.remove(probe_path)
-            return wanted
+            candidate.mkdir(parents=True, exist_ok=True)
+            probe = candidate / ".makefun-write-probe"
+            probe.write_bytes(b"probe")
+            probe.unlink()
+            return candidate
         except OSError:
             pass
-    here = os.path.dirname(os.path.abspath(__file__))
-    fallback_dir = os.path.join(here, "output")
-    os.makedirs(fallback_dir, exist_ok=True)
-    return fallback_dir
+    fallback = Path(__file__).resolve().parent / "output"
+    fallback.mkdir(parents=True, exist_ok=True)
+    return fallback
 
 
-def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    source_path = os.path.join(here, "entry.png")
-    if not os.path.isfile(source_path):
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def main() -> int:
+    here = Path(__file__).resolve().parent
+    source = here / "entry.png"
+    if not source.is_file():
         print("entry.png not found next to main.py", file=sys.stderr)
         return 1
     out_dir = pick_output_dir()
-    target_path = os.path.join(out_dir, "entry.png")
-    shutil.copyfile(source_path, target_path)
-    with open(source_path, "rb") as source_file:
-        expected_bytes = source_file.read()
-    with open(target_path, "rb") as target_file:
-        actual_bytes = target_file.read()
-    if actual_bytes != expected_bytes:
-        print("copy mismatch: output differs from entry.png",
-              file=sys.stderr)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / "entry.png"
+    shutil.copyfile(source, target)
+    if sha256_of(source) != sha256_of(target):
+        print("copy verification failed: hashes differ", file=sys.stderr)
         return 1
-    print(f"wrote {target_path} ({len(actual_bytes)} bytes)")
+    print(f"wrote {target} ({target.stat().st_size} bytes)")
     return 0
 
 
