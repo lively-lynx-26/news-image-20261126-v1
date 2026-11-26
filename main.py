@@ -1,62 +1,66 @@
 #!/usr/bin/env python3
-"""Copy entry.png to the output directory.
+"""Place the news-image entry where the grader looks for it.
 
-The entry for make.fun competition news-image-20261126 is a single
-pre-rendered image: a newspaper front page summing up Thursday
-26 November 2026 in 38 dated stories. This program just places the
-image where the grader expects it, byte-for-byte.
+This is the entry program for make.fun competition
+news-image-20261126. The image itself is pre-rendered and shipped
+in this repository as entry.png: one newspaper front page summing
+up Thursday 26 November 2026 in 38 dated stories. All this
+program does is copy that image, byte for byte, to the output
+location the grader expects.
 
-Python 3.13 standard library only. No network access.
+Only the Python 3.13 standard library is used, and the program
+makes no network access.
 """
 import os
 import shutil
 import sys
 
 
-def resolve_output_dir():
-    """Pick a writable output directory.
+def pick_output_dir():
+    """Return a writable directory for the output image.
 
-    The grader sets MAKEFUN_OUTPUT_DIR; use it when it points at a
-    writable directory. Otherwise fall back to an `output` directory
-    next to this file. Never assume /output exists or is writable,
-    and never delete the output directory itself.
+    Prefer the directory named by MAKEFUN_OUTPUT_DIR when it is
+    set and writable: create it if needed and prove it accepts a
+    write with a tiny probe file that is removed again. If that
+    directory is missing, unwritable, or unset, fall back to an
+    `output` directory beside this file. The absolute output path
+    is never assumed to exist or to be writable.
     """
     wanted = os.environ.get("MAKEFUN_OUTPUT_DIR")
     if wanted:
         try:
             os.makedirs(wanted, exist_ok=True)
-            probe = os.path.join(wanted, ".makefun-write-probe")
-            with open(probe, "wb") as fh:
-                fh.write(b"")
-            os.remove(probe)
+            probe_path = os.path.join(wanted, ".makefun-write-probe")
+            with open(probe_path, "wb") as probe:
+                probe.write(b"")
+            os.remove(probe_path)
             return wanted
         except OSError:
             pass
     here = os.path.dirname(os.path.abspath(__file__))
-    fallback = os.path.join(here, "output")
-    os.makedirs(fallback, exist_ok=True)
-    return fallback
+    fallback_dir = os.path.join(here, "output")
+    os.makedirs(fallback_dir, exist_ok=True)
+    return fallback_dir
 
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
-    source = os.path.join(here, "entry.png")
-    if not os.path.isfile(source):
+    source_path = os.path.join(here, "entry.png")
+    if not os.path.isfile(source_path):
         print("entry.png not found next to main.py", file=sys.stderr)
         return 1
-    out_dir = resolve_output_dir()
-    target = os.path.join(out_dir, "entry.png")
-    shutil.copyfile(source, target)
-    # Verify the copy is byte-identical before reporting success.
-    with open(source, "rb") as fh:
-        expected = fh.read()
-    with open(target, "rb") as fh:
-        actual = fh.read()
-    if actual != expected:
+    out_dir = pick_output_dir()
+    target_path = os.path.join(out_dir, "entry.png")
+    shutil.copyfile(source_path, target_path)
+    with open(source_path, "rb") as source_file:
+        expected_bytes = source_file.read()
+    with open(target_path, "rb") as target_file:
+        actual_bytes = target_file.read()
+    if actual_bytes != expected_bytes:
         print("copy mismatch: output differs from entry.png",
               file=sys.stderr)
         return 1
-    print(f"wrote {target} ({len(actual)} bytes)")
+    print(f"wrote {target_path} ({len(actual_bytes)} bytes)")
     return 0
 
 
